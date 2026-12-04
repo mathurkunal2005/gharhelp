@@ -303,3 +303,12 @@ img, svg, video { max-width: 100%; }
 /* long words and numbers never push the page wider than the screen */
 .card, .helper-card, .modal, td, th { overflow-wrap: anywhere; }
 table { max-width: 100%; }
+
+/* iPhone / notched devices: the installed app draws under the status bar (black-translucent), so keep content clear of it */
+.topbar { padding-top: env(safe-area-inset-top); height: calc(60px + env(safe-area-inset-top)); }
+@media (max-width: 860px) { .topbar { height: calc(54px + env(safe-area-inset-top)); } }
+.auth-wrap { padding-top: env(safe-area-inset-top); }
+.modal-back { padding-top: max(5vh, calc(env(safe-area-inset-top) + 8px)); padding-bottom: max(5vh, env(safe-area-inset-bottom)); }
+.toasts { bottom: max(16px, env(safe-area-inset-bottom)); }
+@media (max-width: 860px) { .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-height: 480px) and (orientation: landscape) { .topbar { height: calc(54px + env(safe-area-inset-top)); } }
