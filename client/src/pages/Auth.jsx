@@ -7,6 +7,8 @@ import Icon from '../components/Icon';
 import FactCards from '../components/FactCards';
 import { useT, LangToggle } from '../i18n';
 
+import InstallButton from '../components/Install';
+
 function AuthShell({ title, subtitle, children }) {
   const { t } = useT();
   return (
@@ -15,6 +17,7 @@ function AuthShell({ title, subtitle, children }) {
         <div className="auth-brand"><span className="logo logo-lg"><Icon name="home" size={24} /></span><span>GharHelp</span><LangToggle className="lang-light" /></div>
         <h1>{t('Trusted help,')}<br />{t('at your door.')}</h1>
         <p>{t('Maids, cooks, drivers and more, rated by your neighbours. Book once and keep attendance and payments in one place.')}</p>
+        <div style={{ margin: '4px 0 12px' }}><InstallButton /></div>
         <FactCards kind="guest" dark />
       </div>
       <div className="auth-card card">

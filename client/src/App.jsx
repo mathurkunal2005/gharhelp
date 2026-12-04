@@ -17,6 +17,7 @@ import Notifications from './pages/Notifications';
 import Outbox from './pages/Outbox';
 import SharePage from './pages/SharePage';
 import Calendar from './pages/Calendar';
+import InstallButton from './components/Install';
 import Receipt from './pages/Receipt';
 
 function Shell({ children }) {
@@ -44,7 +45,7 @@ function Shell({ children }) {
         </div>
       </header>
       <main className="container">{children}</main>
-      <footer className="footer"><b>GharHelp</b> · Bharosemand madad, aapke darwaze par.</footer>
+      <footer className="footer"><b>GharHelp</b> · Bharosemand madad, aapke darwaze par.<div style={{ marginTop: 8 }}><InstallButton className="btn btn-sm" label="Get the app" /></div></footer>
       <nav className="tabbar" aria-label="Main">
         {links.map(([to, label, icon, end]) => (
           <NavLink key={to} to={to} end={!!end} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} size={22} /><span>{t(label)}</span></NavLink>
