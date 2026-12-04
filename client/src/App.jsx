@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation, Link } from 'react-router-dom';
 import { useApp } from './context';
 import { Toasts, Spinner } from './components/ui';
+import Icon from './components/Icon';
 import { Login, Register } from './pages/Auth';
 import Search from './pages/Search';
 import HelperProfile from './pages/HelperProfile';
@@ -17,30 +17,35 @@ import Outbox from './pages/Outbox';
 
 function Shell({ children }) {
   const { user, unread, logout } = useApp();
-  const [open, setOpen] = useState(false);
   const isHelper = user.role === 'helper';
   const links = isHelper
-    ? [['/', 'Dashboard', true], ['/bookings', 'Requests & jobs'], ['/ledger', 'Earnings'], ['/profile', 'My profile']]
-    : [['/', 'Find help', true], ['/bookings', 'My bookings'], ['/favorites', 'Trusted helpers'], ['/ledger', 'Payments']];
+    ? [['/', 'Dashboard', 'home', true], ['/bookings', 'Requests', 'calendar'], ['/ledger', 'Earnings', 'wallet'], ['/profile', 'Profile', 'user']]
+    : [['/', 'Find help', 'home', true], ['/bookings', 'Bookings', 'calendar'], ['/favorites', 'Saved', 'heart'], ['/ledger', 'Payments', 'wallet']];
+  const bell = unread > 0 ? <span className="count">{unread > 99 ? '99+' : unread}</span> : null;
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand" onClick={() => setOpen(false)}>🏠 <span>GharHelp</span></Link>
-        <button className="icon-btn menu-btn" onClick={() => setOpen((o) => !o)} aria-label="Menu">☰</button>
-        <nav className={`nav ${open ? 'nav-open' : ''}`} onClick={() => setOpen(false)}>
-          {links.map(([to, label, end]) => (
+        <Link to="/" className="brand"><span className="logo"><Icon name="home" size={17} /></span><span>GharHelp</span></Link>
+        <nav className="nav">
+          {links.map(([to, label, , end]) => (
             <NavLink key={to} to={to} end={!!end} className={({ isActive }) => (isActive ? 'active' : '')}>{label}</NavLink>
           ))}
-          <span className="nav-spacer" />
-          <NavLink to="/notifications" className={({ isActive }) => `bell ${isActive ? 'active' : ''}`}>
-            🔔 Alerts{unread > 0 && <span className="count">{unread > 99 ? '99+' : unread}</span>}
-          </NavLink>
-          <NavLink to="/account" className={({ isActive }) => (isActive ? 'active' : '')}>👤 {user.name.split(' ')[0]}</NavLink>
-          <button className="linklike" onClick={logout}>Log out</button>
         </nav>
+        <div className="top-actions">
+          <NavLink to="/notifications" className="top-btn" aria-label="Alerts"><Icon name="bell" />{bell}</NavLink>
+          <NavLink to="/account" className="top-btn top-user" aria-label="Account"><Icon name="user" /><span className="top-name">{user.name.split(' ')[0]}</span></NavLink>
+          <button className="top-btn" onClick={logout} aria-label="Log out" title="Log out"><Icon name="logout" /></button>
+        </div>
       </header>
       <main className="container">{children}</main>
       <footer className="footer">GharHelp - college major project. Demo mode: OTPs, SMS and payments are simulated.</footer>
+      <nav className="tabbar" aria-label="Main">
+        {links.map(([to, label, icon, end]) => (
+          <NavLink key={to} to={to} end={!!end} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} size={22} /><span>{label}</span></NavLink>
+        ))}
+        <NavLink to="/notifications" className={({ isActive }) => (isActive ? 'active' : '')}><span className="tab-ic"><Icon name="bell" size={22} />{bell}</span><span>Alerts</span></NavLink>
+        <NavLink to="/account" className={({ isActive }) => (isActive ? 'active' : '')}><Icon name="user" size={22} /><span>Account</span></NavLink>
+      </nav>
     </div>
   );
 }

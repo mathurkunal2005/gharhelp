@@ -4,13 +4,17 @@ import { api } from '../api';
 import { useApp, useLoad } from '../context';
 import { Spinner, ErrorBox, Empty, Stars, TrustBadge, Avatar, Chip } from '../components/ui';
 import { DAYS, fmtMin, money } from '../lib';
+import Icon from '../components/Icon';
 
 export default function Search() {
   const { user, meta, toast } = useApp();
   const [f, setF] = useState({ service: '', locality: user.locality || '', date: '', maxPrice: '', minRating: '', sort: 'best' });
+  const [q, setQ] = useState('');
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '')).toString();
   const { data, error, loading, reload } = useLoad(() => api.get(`/helpers?${qs}`), [qs]);
+
+  const shown = (data?.helpers || []).filter((h) => !q.trim() || `${h.name} ${h.services.join(' ')} ${h.locality} ${h.bio || ''}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   const toggleFav = async (h) => {
     try {
@@ -22,13 +26,24 @@ export default function Search() {
 
   return (
     <div className="stack-lg">
-      <div>
-        <h1>Find trusted help near you</h1>
-        <p className="muted">Pick a service and your locality. Helpers are ranked by trust score, closeness and price.</p>
-      </div>
-      <div className="chips">
-        <Chip active={f.service === ''} onClick={() => set('service', '')}>All services</Chip>
-        {meta.services.map((s) => <Chip key={s} active={f.service === s} onClick={() => set('service', s)}>{s}</Chip>)}
+      <section className="hero">
+        <div className="hero-loc"><Icon name="pin" size={16} />
+          <select value={f.locality} onChange={(e) => set('locality', e.target.value)} aria-label="Your locality">
+            <option value="">Anywhere in Jaipur</option>
+            {Object.keys(meta.localities).map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </div>
+        <h1>Trusted help,<br />at your door</h1>
+        <p>Maids, cooks, drivers and more, checked and rated by your neighbours.</p>
+        <label className="hero-search"><Icon name="search" size={18} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${meta.services.slice(0, 3).join(', ').toLowerCase()}...`} />
+        </label>
+      </section>
+      <div className="cats">
+        <button type="button" className={`cat ${f.service === '' ? 'cat-on' : ''}`} onClick={() => set('service', '')}><span className="cat-ic"><Icon name="grid" size={24} /></span>All</button>
+        {meta.services.map((s) => (
+          <button type="button" key={s} className={`cat ${f.service === s ? 'cat-on' : ''}`} onClick={() => set('service', s)}><span className="cat-ic"><Icon name={s} size={24} /></span>{s}</button>
+        ))}
       </div>
       <div className="card filters">
         <label>Locality
@@ -58,13 +73,14 @@ export default function Search() {
 
       {loading && !data ? <Spinner /> : error ? <ErrorBox message={error} onRetry={reload} /> : (
         <>
-          <div className="muted small">{data.total} helper{data.total === 1 ? '' : 's'} found{data.locality ? ` near ${data.locality}` : ''}</div>
-          {data.helpers.length === 0 ? (
+          <div className="muted small">{shown.length} helper{shown.length === 1 ? '' : 's'} found{data.locality ? ` near ${data.locality}` : ''}</div>
+          {shown.length === 0 ? (
             <Empty icon="🔍" title="No helpers match these filters">Try another locality, remove the date or price limit, or pick a different service.</Empty>
           ) : (
             <div className="cards">
-              {data.helpers.map((h) => (
+              {shown.map((h) => (
                 <div key={h.id} className="card helper-card">
+                  <div className="hc-top"><span className="rate-pill"><Icon name="star" size={12} /> {h.rating_avg != null ? Number(h.rating_avg).toFixed(1) : 'New'}</span>{h.id_submitted && <span className="hc-ver" title="ID uploaded by the helper. GharHelp does not verify IDs."><Icon name="shield" size={13} /> ID submitted</span>}</div>
                   <div className="row gap">
                     <Avatar name={h.name} />
                     <div className="grow">
@@ -78,7 +94,6 @@ export default function Search() {
                   <div className="row between wrap">
                     <TrustBadge score={h.trust_score} />
                     <Stars value={h.rating_avg} count={h.rating_count} />
-                    {h.id_submitted && <span className="tag tag-green" title="ID uploaded by the helper. GharHelp does not verify IDs.">ID submitted</span>}
                   </div>
                   <div className="small muted">
                     {h.availability.sort((a, b) => a.dow - b.dow).map((a) => DAYS[a.dow]).join(' ')} · {fmtMin(Math.min(...h.availability.map((a) => a.start_min)))} - {fmtMin(Math.max(...h.availability.map((a) => a.end_min)))}
