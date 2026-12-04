@@ -44,7 +44,7 @@ function Shell({ children }) {
         </div>
       </header>
       <main className="container">{children}</main>
-      <footer className="footer">GharHelp - college major project. Demo mode: OTPs, SMS and payments are simulated.</footer>
+      <footer className="footer"><b>GharHelp</b> · Bharosemand madad, aapke darwaze par.</footer>
       <nav className="tabbar" aria-label="Main">
         {links.map(([to, label, icon, end]) => (
           <NavLink key={to} to={to} end={!!end} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} size={22} /><span>{t(label)}</span></NavLink>
