@@ -47,7 +47,7 @@ export default function Bookings() {
   };
   return (
     <div className="stack-lg">
-      <h1>{user.role === 'helper' ? 'Requests & jobs' : 'My bookings'}</h1>
+      <div className="row between wrap"><h1 style={{ margin: 0 }}>{user.role === 'helper' ? 'Requests & jobs' : 'My bookings'}</h1><Link to="/calendar" className="btn btn-sm">Calendar view</Link></div>
       <div className="tabs">
         {TABS.map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} <span className="count-pill">{groups[k].length}</span></button>

@@ -453,3 +453,102 @@ test('concurrency: no double booking under simultaneous requests and accepts', a
   const late = await Promise.all(customers.slice(0, 10).map((c) => api('POST', '/api/bookings', body, c.token)));
   assert.ok(late.every((r) => r.status === 409));
 });
+
+test('live visit status, share link, review tags and earnings', async () => {
+  const h = await makeHelper('Live Lata', ['Maid'], 350);
+  const c = await signup('customer', 'Live Customer');
+  const r = await api('POST', '/api/bookings', bookingBody(h, { start_min: 14 * 60 }), c.token);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.booking.id;
+  await api('POST', `/api/bookings/${id}/accept`, {}, h.token);
+  db.prepare('UPDATE visits SET date = ? WHERE booking_id = ?').run(todayStr(), id);
+  const vid = db.prepare('SELECT id FROM visits WHERE booking_id = ?').get(id).id;
+
+  // live status: helper only, forward steps only, valid state only
+  assert.equal((await api('POST', `/api/visits/${vid}/live`, { state: 'on_the_way' }, c.token)).status, 403);
+  assert.equal((await api('POST', `/api/visits/${vid}/live`, { state: 'flying' }, h.token)).status, 400);
+  const otw = await api('POST', `/api/visits/${vid}/live`, { state: 'on_the_way' }, h.token);
+  assert.equal(otw.status, 200, JSON.stringify(otw.body));
+  assert.equal(otw.body.visit.live, 'on_the_way');
+  assert.equal((await api('POST', `/api/visits/${vid}/live`, { state: 'on_the_way' }, h.token)).status, 409, 'cannot repeat a step');
+  assert.equal((await api('POST', `/api/visits/${vid}/live`, { state: 'arrived' }, h.token)).status, 200);
+  const detail = await api('GET', `/api/bookings/${id}`, null, c.token);
+  assert.equal(detail.body.visits[0].live, 'arrived');
+  const notes = await api('GET', '/api/notifications', null, c.token);
+  assert.ok(notes.body.notifications.some((n) => n.type === 'live' && /on the way/.test(n.title)));
+  // not on the day of the visit -> rejected
+  db.prepare('UPDATE visits SET date = ? WHERE id = ?').run(addDays(todayStr(), 3), vid);
+  assert.equal((await api('POST', `/api/visits/${vid}/live`, { state: 'working' }, h.token)).status, 409);
+  db.prepare('UPDATE visits SET date = ? WHERE id = ?').run(todayStr(), vid);
+
+  // share link: customer creates, public read works and leaks no private details, revoke kills it
+  assert.equal((await api('POST', `/api/bookings/${id}/share`, {}, h.token)).status, 403);
+  const sh = await api('POST', `/api/bookings/${id}/share`, {}, c.token);
+  assert.equal(sh.status, 200);
+  const again = await api('POST', `/api/bookings/${id}/share`, {}, c.token);
+  assert.equal(again.body.token, sh.body.token, 'same token on repeat');
+  const pub = await api('GET', `/api/share/${sh.body.token}`);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.body.service, 'Maid');
+  const text = JSON.stringify(pub.body);
+  assert.ok(!text.includes(c.phone) && !text.includes(h.phone) && !text.includes('12 Test Lane'), 'no phone or address in public link');
+  assert.equal((await api('GET', '/api/share/not-a-token')).status, 404);
+  assert.equal((await api('DELETE', `/api/bookings/${id}/share`, null, c.token)).status, 200);
+  assert.equal((await api('GET', `/api/share/${sh.body.token}`)).status, 404);
+
+  // review tags: only known tags are kept
+  db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run('COMPLETED', id);
+  await api('POST', `/api/visits/${vid}/mark`, { status: 'present' }, c.token);
+  const rev = await api('POST', `/api/bookings/${id}/review`, { rating: 5, tags: ['On time', 'Polite', 'Bogus tag'] }, c.token);
+  assert.equal(rev.status, 201, JSON.stringify(rev.body));
+  const prof = await api('GET', `/api/helpers/${h.id}`, null, c.token);
+  assert.deepEqual(JSON.parse(prof.body.reviews[0].tags), ['On time', 'Polite']);
+
+  // earnings series
+  const e = await api('GET', '/api/earnings?months=6', null, h.token);
+  assert.equal(e.status, 200);
+  assert.equal(e.body.months.length, 6);
+  assert.ok(e.body.months.at(-1).amount >= 350, 'this month includes the present visit');
+});
+
+test('chat and UPI id', async () => {
+  const h = await makeHelper('Chat Chitra', ['Maid'], 300);
+  const c = await signup('customer', 'Chat Customer');
+  const o = await signup('customer', 'Outsider');
+  const r = await api('POST', '/api/bookings', bookingBody(h, { start_min: 16 * 60 }), c.token);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.booking.id;
+
+  // no chat before acceptance
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: 'hi' }, c.token)).status, 400);
+  await api('POST', `/api/bookings/${id}/accept`, {}, h.token);
+
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: 'Hello' }, c.token)).status, 201);
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: '   ' }, h.token)).status, 400);
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: 'x'.repeat(501) }, h.token)).status, 400);
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: 'Sure, coming at 4' }, h.token)).status, 201);
+  assert.equal((await api('GET', `/api/bookings/${id}/messages`, null, o.token)).status, 404, 'outsider cannot read');
+  assert.equal((await api('POST', `/api/bookings/${id}/messages`, { body: 'hey' }, o.token)).status, 404, 'outsider cannot write');
+  const list = await api('GET', `/api/bookings/${id}/messages`, null, c.token);
+  assert.equal(list.body.messages.length, 2);
+  assert.equal(list.body.can_send, true);
+  const inc = await api('GET', `/api/bookings/${id}/messages?after=${list.body.messages[0].id}`, null, c.token);
+  assert.equal(inc.body.messages.length, 1);
+
+  // blocking stops chat
+  await api('POST', `/api/blocks/${h.id}`, {}, c.token);
+  const blocked = await api('POST', `/api/bookings/${id}/messages`, { body: 'again' }, h.token);
+  assert.ok([400, 403].includes(blocked.status));
+  await api('DELETE', `/api/blocks/${h.id}`, null, c.token);
+
+  // UPI id: validated, hidden from the helper's own view of the customer, shown to the customer after accept
+  assert.equal((await api('PUT', '/api/helper/profile', { upi_id: 'not a upi' }, h.token)).status, 400);
+  assert.equal((await api('PUT', '/api/helper/profile', { upi_id: 'chitra@okbank' }, h.token)).status, 200);
+  const d = await api('GET', `/api/bookings/${id}`, null, c.token);
+  assert.equal(d.body.booking.helper.upi_id, 'chitra@okbank');
+  const dh = await api('GET', `/api/bookings/${id}`, null, h.token);
+  assert.equal(dh.body.booking.helper.upi_id, null);
+  const pub = await api('GET', `/api/helpers/${h.id}`, null, c.token);
+  assert.ok(!JSON.stringify(pub.body).includes('chitra@okbank'), 'UPI id is not public');
+  assert.equal((await api('PUT', '/api/helper/profile', { upi_id: '' }, h.token)).status, 200);
+});

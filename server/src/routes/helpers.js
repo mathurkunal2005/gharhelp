@@ -146,7 +146,7 @@ router.get('/helpers/:id', authRequired, (req, res) => {
   const c = components(id);
   const reviews = db
     .prepare(
-      `SELECT r.id, r.rating, r.comment, r.created_at, cu.name AS reviewer_name, b.service
+      `SELECT r.id, r.rating, r.comment, r.tags, r.created_at, cu.name AS reviewer_name, b.service
        FROM reviews r JOIN users cu ON cu.id = r.reviewer_id JOIN bookings b ON b.id = r.booking_id
        WHERE r.reviewee_id = ? ORDER BY r.id DESC LIMIT 20`
     )
@@ -189,6 +189,7 @@ router.put('/helper/profile', authRequired, roleRequired('helper'), (req, res) =
 
   if (b.rate_per_visit !== undefined) need(Number.isInteger(b.rate_per_visit) && b.rate_per_visit >= 10 && b.rate_per_visit <= 20000, 'Rate per visit must be between 10 and 20000');
   if (b.experience_years !== undefined) need(Number.isInteger(b.experience_years) && b.experience_years >= 0 && b.experience_years <= 60, 'Invalid experience');
+  if (b.upi_id !== undefined) need(b.upi_id === '' || b.upi_id === null || /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/.test(String(b.upi_id).trim()), 'Enter a valid UPI ID like name@bank');
   if (b.bio !== undefined) need(String(b.bio).length <= 500, 'Bio is too long (max 500 characters)');
   if (b.areas !== undefined) need(Array.isArray(b.areas) && b.areas.every((a) => LOCALITIES[a]), 'Unknown locality in areas');
   if (b.services !== undefined) need(Array.isArray(b.services) && b.services.every((s) => SERVICES.includes(s)), 'Unknown service');
@@ -211,6 +212,7 @@ router.put('/helper/profile', authRequired, roleRequired('helper'), (req, res) =
       b.active !== undefined ? (b.active ? 1 : 0) : cur.active,
       uid
     );
+    if (b.upi_id !== undefined) db.prepare('UPDATE helper_profiles SET upi_id = ? WHERE user_id = ?').run(b.upi_id ? String(b.upi_id).trim() : null, uid);
     if (b.services !== undefined) {
       db.prepare('DELETE FROM helper_services WHERE helper_id = ?').run(uid);
       const ins = db.prepare('INSERT INTO helper_services (helper_id, service) VALUES (?,?)');

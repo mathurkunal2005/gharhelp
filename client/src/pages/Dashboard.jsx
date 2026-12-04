@@ -1,3 +1,6 @@
+import FactCards from '../components/FactCards';
+import Earnings from '../components/Earnings';
+import Checklist from '../components/Checklist';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useApp, useLoad } from '../context';
@@ -35,6 +38,9 @@ export default function Dashboard() {
 
   return (
     <div className="stack-lg">
+      <Checklist />
+      <FactCards kind="helper" />
+      <Earnings />
       <div className="row between wrap gap">
         <div>
           <h1 style={{ margin: 0 }}>Hello, {user.name.split(' ')[0]} 👋</h1>

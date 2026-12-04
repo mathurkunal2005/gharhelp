@@ -2,7 +2,15 @@ import { useEffect } from 'react';
 import { STATUS, VISIT_STATUS } from '../lib';
 
 export function Spinner({ label = 'Loading...' }) {
-  return <div className="center muted pad">{label}</div>;
+  return (
+    <div className="skel-wrap" role="status" aria-label={label}>
+      <div className="skel" style={{ height: 28, width: '45%' }} />
+      <div className="skel" style={{ height: 14, width: '70%' }} />
+      <div className="skel-cards">
+        {[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 150 }} />)}
+      </div>
+    </div>
+  );
 }
 export function ErrorBox({ message, onRetry }) {
   return (

@@ -4,8 +4,14 @@ import { api } from '../api';
 import { useApp, useLoad } from '../context';
 import { Spinner, ErrorBox, StatusBadge, Avatar, Modal, Field, Chip, Stars, StarPicker, TrustBadge } from '../components/ui';
 import ReportModal from '../components/ReportModal';
+import BookingForm from '../components/BookingForm';
+import { LiveCard, ShareModal } from '../components/Live';
+import Chat from '../components/Chat';
+import { gcalLink, icsFile, mapsLink, download } from '../lib2';
+import { useT } from '../i18n';
 import { DAYS, scheduleText, fmtDate, fmtMin, fmtMonth, money, today, addDays, toInputTime, fromInputTime, fmtDuration, timeAgo } from '../lib';
 
+const tagList = (v) => { try { return JSON.parse(v || '[]'); } catch { return []; } };
 const DURATIONS = [30, 45, 60, 90, 120, 180, 240, 360, 480];
 const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
@@ -178,9 +184,12 @@ function Payments({ b, payments, statement, periods, period, setPeriod, role, ru
     <div className="card stack">
       <div className="row between wrap">
         <h3 style={{ margin: 0 }}>Monthly statement</h3>
-        <select className="input input-sm" value={period} onChange={(e) => setPeriod(e.target.value)}>
-          {periods.map((p) => <option key={p} value={p}>{fmtMonth(p)}</option>)}
-        </select>
+        <div className="row gap">
+          <Link className="btn btn-sm" to={`/bookings/${b.id}/receipt?period=${period}`}>Receipt</Link>
+          <select className="input input-sm" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            {periods.map((p) => <option key={p} value={p}>{fmtMonth(p)}</option>)}
+          </select>
+        </div>
       </div>
       <div className="stat-grid">
         <div><div className="stat">{s.present}</div><div className="muted small">visits counted</div></div>
@@ -225,6 +234,12 @@ function Payments({ b, payments, statement, periods, period, setPeriod, role, ru
             <Field label="Paid by"><select className="input" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="cash">Cash</option><option value="upi">UPI</option></select></Field>
             <Field label="Note"><input className="input" maxLength={200} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Optional" /></Field>
           </div>
+          {form.method === 'upi' && role === 'customer' && (b.helper.upi_id && Number(form.amount) > 0 ? (
+            <div className="alert alert-green row between wrap gap">
+              <span className="small">Pay {money(form.amount)} to <b>{b.helper.upi_id}</b> in your UPI app, then press Record.</span>
+              <a className="btn btn-sm btn-primary" href={`upi://pay?${new URLSearchParams({ pa: b.helper.upi_id, pn: b.helper.name, am: String(Number(form.amount)), cu: 'INR', tn: `GharHelp ${b.service} ${period}` })}`}>Pay with UPI app</a>
+            </div>
+          ) : <div className="small muted">{b.helper.upi_id ? 'Enter an amount to get a UPI pay button.' : 'This helper has not added a UPI ID yet. Ask them in chat.'}</div>)}
           {error && <div className="alert alert-red">{error}</div>}
           <div className="row between wrap">
             <span className="muted small">GharHelp only records this. You pay the helper directly. Salary for {fmtMonth(period)} cannot exceed what is due; extra money goes in as an advance.</span>
@@ -237,16 +252,25 @@ function Payments({ b, payments, statement, periods, period, setPeriod, role, ru
 }
 
 // ------------------------------------------------------------------ review
+const TAGS = {
+  customer: ['On time', 'Clean work', 'Polite', 'Trustworthy', 'Hard working', 'Flexible'],
+  helper: ['Respectful', 'Pays on time', 'Clear instructions', 'Friendly'],
+};
 function ReviewBox({ b, run }) {
+  const { t } = useT();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [tags, setTags] = useState([]);
   const other = b.role === 'customer' ? b.helper : b.customer;
+  const toggle = (x) => setTags((s) => (s.includes(x) ? s.filter((y) => y !== x) : s.length < 4 ? [...s, x] : s));
   return (
     <div className="card stack">
       <h3 style={{ margin: 0 }}>Rate {other.name}</h3>
       <StarPicker value={rating} onChange={setRating} />
+      <div><div className="label">{t('What went well?')}</div>
+        <div className="chips tight">{TAGS[b.role].map((x) => <Chip key={x} active={tags.includes(x)} onClick={() => toggle(x)}>{t(x)}</Chip>)}</div></div>
       <textarea className="input" rows={2} maxLength={400} placeholder="Say a few words (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
-      <div><button className="btn btn-primary" onClick={() => run(() => api.post(`/bookings/${b.id}/review`, { rating, comment }), 'Thanks for the review')}>Submit review</button></div>
+      <div><button className="btn btn-primary" onClick={() => run(() => api.post(`/bookings/${b.id}/review`, { rating, comment, tags }), 'Thanks for the review')}>{t('Submit review')}</button></div>
     </div>
   );
 }
@@ -258,6 +282,8 @@ export default function BookingDetail() {
   const [period, setPeriod] = useState('');
   const { data, error, loading, reload } = useLoad(() => api.get(`/bookings/${id}${period ? `?period=${period}` : ''}`), [id, period]);
   const [modal, setModal] = useState(null);
+  const [again, setAgain] = useState(null);
+  const { t } = useT();
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBox message={error} onRetry={reload} />;
 
@@ -280,6 +306,14 @@ export default function BookingDetail() {
       throw e;
     }
   };
+  const rebook = async () => {
+    try {
+      const r = await api.get(`/helpers/${b.helper.id}`);
+      if (!r.helper.active) { toast('This helper is not taking requests right now', 'error'); return; }
+      setAgain({ helper: r.helper, initial: { service: b.service, time: toInputTime(b.start_min), duration_min: b.duration_min, address: b.address || '', locality: b.locality || '', notes: b.notes || '', ...(b.type === 'recurring' ? { type: 'recurring', dows: b.dows } : {}) } });
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  const todayVisit = ['ACCEPTED', 'ACTIVE'].includes(b.status) ? visits.find((v) => v.date === today() && ['scheduled', 'present'].includes(v.status)) : null;
   const act = (path, body, msg) => run(() => api.post(`/bookings/${b.id}/${path}`, body || {}), msg).catch(() => {});
 
   return (
@@ -302,7 +336,7 @@ export default function BookingDetail() {
         <dl className="facts">
           <div><dt>Schedule</dt><dd>{scheduleText(b)}</dd></div>
           <div><dt>Visits</dt><dd>{b.type === 'recurring' ? `${b.counts.total || '?'} planned` : '1'}{b.counts.present ? ` · ${b.counts.present} done` : ''}</dd></div>
-          <div><dt>Where</dt><dd>{b.address || `${b.locality} (full address shared after you accept)`}</dd></div>
+          <div><dt>Where</dt><dd>{b.address || `${b.locality} (full address shared after you accept)`}{' '}<a className="small" target="_blank" rel="noreferrer" href={mapsLink(b.address || b.locality)}>Open in Google Maps</a></dd></div>
           {other.phone && <div><dt>Phone</dt><dd><a href={`tel:${other.phone}`}>+91 {other.phone}</a></dd></div>}
           {b.notes && <div><dt>Notes</dt><dd>{b.notes}</dd></div>}
           {b.decline_reason && <div><dt>{b.status === 'CANCELLED' ? 'Cancel reason' : 'Reason'}</dt><dd>{b.decline_reason}{b.cancelled_by ? ` (cancelled by ${b.cancelled_by})` : ''}</dd></div>}
@@ -328,11 +362,16 @@ export default function BookingDetail() {
           {has('counter') && <button className="btn" onClick={() => setModal('counter')}>Suggest another time</button>}
           {has('decline') && <button className="btn btn-danger-o" onClick={() => setModal('decline')}>Decline</button>}
           {has('cancel') && <button className="btn btn-danger-o" onClick={() => setModal('cancel')}>Cancel {['REQUESTED', 'COUNTERED'].includes(b.status) ? 'request' : 'booking'}</button>}
+          {['ACCEPTED', 'ACTIVE'].includes(b.status) && visits.some((v) => v.status === 'scheduled') && <button className="btn" onClick={() => download(`gharhelp-booking-${b.id}.ics`, icsFile(visits.filter((v) => v.status === 'scheduled'), `${b.service} with ${other.name}`, b.address || b.locality))}>Add to calendar</button>}
+          {b.role === 'customer' && ['ACCEPTED', 'ACTIVE'].includes(b.status) && <button className="btn" onClick={() => setModal('share')}>{t('Share with family')}</button>}
+          {b.role === 'customer' && ['COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED'].includes(b.status) && <button className="btn btn-accent" onClick={rebook}>↻ {t('Book again')}</button>}
           {has('sos') && <button className="btn btn-danger" onClick={() => setModal('sos')}>🚨 SOS</button>}
           {['ACCEPTED', 'ACTIVE', 'COMPLETED', 'CANCELLED'].includes(b.status) && <button className="btn" onClick={() => setModal('report')}>Report {b.role === 'customer' ? 'helper' : 'customer'}</button>}
         </div>
       </div>
 
+      {['ACCEPTED', 'ACTIVE'].includes(b.status) && <Chat bookingId={b.id} otherName={other.name} />}
+      {todayVisit && <LiveCard visit={todayVisit} role={b.role} helperName={b.helper.name} run={(fn) => run(fn).catch(() => {})} />}
       {visits.length > 0 && <VisitsTable visits={visits} role={b.role} run={(fn, m) => run(fn, m).catch(() => {})} />}
       {visits.length > 0 && (
         <Payments b={b} payments={payments} statement={statement} periods={periodList} period={curPeriod} setPeriod={setPeriod} role={b.role}
@@ -343,7 +382,7 @@ export default function BookingDetail() {
         <div className="card stack">
           <h3 style={{ margin: 0 }}>Reviews for this booking</h3>
           {reviews.map((r) => (
-            <div key={r.id} className="review"><div className="row between"><b>{r.reviewer_name}</b><Stars value={r.rating} /></div>{r.comment && <p>{r.comment}</p>}</div>
+            <div key={r.id} className="review"><div className="row between"><b>{r.reviewer_name}</b><Stars value={r.rating} /></div>{r.comment && <p>{r.comment}</p>}{tagList(r.tags).length > 0 && <div className="chips tight" style={{ marginTop: 6 }}>{tagList(r.tags).map((x) => <span key={x} className="tag tag-green">{x}</span>)}</div>}</div>
           ))}
         </div>
       )}
@@ -351,6 +390,8 @@ export default function BookingDetail() {
       {modal === 'decline' && <ReasonModal title="Decline this request" label="Reason (the customer will see it)" confirmText="Decline request" danger onClose={() => setModal(null)} onSubmit={(reason) => run(() => api.post(`/bookings/${b.id}/decline`, { reason }), 'Request declined')} />}
       {modal === 'cancel' && <ReasonModal title="Cancel this booking" label="Why are you cancelling?" confirmText="Cancel booking" danger onClose={() => setModal(null)} onSubmit={(reason) => run(() => api.post(`/bookings/${b.id}/cancel`, { reason }), 'Booking cancelled')} />}
       {modal === 'counter' && <CounterModal b={b} onClose={() => setModal(null)} onSubmit={(body) => run(() => api.post(`/bookings/${b.id}/counter`, body), 'Suggestion sent')} />}
+      {modal === 'share' && <ShareModal bookingId={b.id} onClose={() => setModal(null)} />}
+      {again && <BookingForm helper={again.helper} initial={again.initial} onClose={() => setAgain(null)} />}
       {modal === 'sos' && <SosModal bookingId={b.id} onClose={() => setModal(null)} />}
       {modal === 'report' && <ReportModal targetId={other.id} targetName={other.name} bookingId={b.id} onClose={() => setModal(null)} />}
     </div>

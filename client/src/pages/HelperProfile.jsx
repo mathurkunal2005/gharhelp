@@ -7,6 +7,8 @@ import BookingForm from '../components/BookingForm';
 import ReportModal from '../components/ReportModal';
 import { DAYS_LONG, fmtMin, money, fmtDate } from '../lib';
 
+const tagList = (v) => { try { return JSON.parse(v || '[]'); } catch { return []; } };
+
 function Meter({ label, value }) {
   return (
     <div className="meter">
@@ -107,6 +109,7 @@ export default function HelperProfile() {
             <div className="row between"><b>{r.reviewer_name}</b><Stars value={r.rating} /></div>
             <div className="small muted">{r.service} · {fmtDate(r.created_at.slice(0, 10))}</div>
             {r.comment && <p>{r.comment}</p>}
+            {tagList(r.tags).length > 0 && <div className="chips tight" style={{ marginTop: 6 }}>{tagList(r.tags).map((x) => <span key={x} className="tag tag-green">{x}</span>)}</div>}
           </div>
         ))}
       </div>

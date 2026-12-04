@@ -1,6 +1,6 @@
 #!/bin/bash
-# Commit the UI update and push it; Render redeploys automatically.
+# Commit the latest features and push to GitHub.
 cd "$(dirname "$0")"
 git add .
-git commit -m "New Forest and cream UI, bottom tab bar, installable PWA"
+git commit -m "Add chat, UPI pay link, receipts, map view, calendar, live status, earnings and flashcards"
 git push

@@ -3,23 +3,23 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { useApp } from '../context';
 import { Field } from '../components/ui';
+import Icon from '../components/Icon';
+import FactCards from '../components/FactCards';
+import { useT, LangToggle } from '../i18n';
 
 function AuthShell({ title, subtitle, children }) {
+  const { t } = useT();
   return (
     <div className="auth-wrap">
       <div className="auth-hero">
-        <div className="hero-emoji">🏠</div>
-        <h1>GharHelp</h1>
-        <p>Find trusted maids, cooks, drivers and more in your locality. Book once, track attendance and payments, and keep everything in one place.</p>
-        <ul>
-          <li>✔ Helpers accept or decline every request themselves</li>
-          <li>✔ Daily attendance, advances and monthly payment statements</li>
-          <li>✔ Trust score built from ratings, reliability and reports</li>
-        </ul>
+        <div className="auth-brand"><span className="logo logo-lg"><Icon name="home" size={24} /></span><span>GharHelp</span><LangToggle className="lang-light" /></div>
+        <h1>{t('Trusted help,')}<br />{t('at your door.')}</h1>
+        <p>{t('Maids, cooks, drivers and more, rated by your neighbours. Book once and keep attendance and payments in one place.')}</p>
+        <FactCards kind="guest" dark />
       </div>
       <div className="auth-card card">
-        <h2>{title}</h2>
-        <p className="muted">{subtitle}</p>
+        <h2>{t(title)}</h2>
+        <p className="muted">{t(subtitle)}</p>
         {children}
       </div>
     </div>
@@ -76,6 +76,7 @@ function OtpStep({ phone, devOtp: initial, onDone }) {
 }
 
 export function Login() {
+  const { t } = useT();
   const { login, toast } = useApp();
   const nav = useNavigate();
   const [phone, setPhone] = useState('');
@@ -112,23 +113,23 @@ export function Login() {
   return (
     <AuthShell title="Welcome back" subtitle="Log in with your mobile number.">
       <form onSubmit={submit} className="stack">
-        <Field label="Mobile number">
-          <input className="input" inputMode="numeric" placeholder="10-digit number" value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
+        <Field label={t('Mobile number')}>
+          <input className="input" inputMode="numeric" placeholder={t('10-digit number')} value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
         </Field>
-        <Field label="Password">
+        <Field label={t('Password')}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         {error && <div className="alert alert-red">{error}</div>}
-        <button className="btn btn-primary btn-block" disabled={busy || !phone || !password}>{busy ? 'Logging in...' : 'Log in'}</button>
+        <button className="btn btn-primary btn-block" disabled={busy || !phone || !password}>{busy ? t('Logging in...') : t('Log in')}</button>
       </form>
       <div className="demo-box">
-        <div className="small muted">Trying it out? One-click demo accounts (needs the demo data from <code>npm run seed</code>):</div>
+        <div className="small muted">{t('Just looking around? Log in with a demo account:')}</div>
         <div className="row gap">
-          <button className="btn btn-sm" onClick={() => doLogin('9000000001', 'demo123')}>Demo customer</button>
-          <button className="btn btn-sm" onClick={() => doLogin('9000000101', 'demo123')}>Demo helper</button>
+          <button className="btn btn-sm" onClick={() => doLogin('9000000001', 'demo123')}>{t('Demo customer')}</button>
+          <button className="btn btn-sm" onClick={() => doLogin('9000000101', 'demo123')}>{t('Demo helper')}</button>
         </div>
       </div>
-      <p className="center small">New here? <Link to="/register">Create an account</Link></p>
+      <p className="center small">{t('New here?')} <Link to="/register">{t('Create an account')}</Link></p>
     </AuthShell>
   );
 }

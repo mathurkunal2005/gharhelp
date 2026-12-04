@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const db = require('../db');
 const {
@@ -81,7 +82,7 @@ function decorate(b, user) {
   const role = roleIn(b, user);
   const showContact = CONTACT_VISIBLE.has(b.status);
   const customer = db.prepare('SELECT id, name, phone, locality FROM users WHERE id = ?').get(b.customer_id);
-  const helper = db.prepare('SELECT u.id, u.name, u.phone, u.locality, hp.trust_score FROM users u JOIN helper_profiles hp ON hp.user_id = u.id WHERE u.id = ?').get(b.helper_id);
+  const helper = db.prepare('SELECT u.id, u.name, u.phone, u.locality, hp.trust_score, hp.upi_id FROM users u JOIN helper_profiles hp ON hp.user_id = u.id WHERE u.id = ?').get(b.helper_id);
   const next = db
     .prepare("SELECT date, start_min, end_min FROM visits WHERE booking_id = ? AND status = 'scheduled' AND date >= ? ORDER BY date LIMIT 1")
     .get(b.id, todayStr());
@@ -96,7 +97,7 @@ function decorate(b, user) {
     expires_at: b.expires_at, created_at: b.created_at, updated_at: b.updated_at,
     role,
     customer: { id: customer.id, name: customer.name, locality: customer.locality, phone: showContact ? customer.phone : null, rating: ratingOf(customer.id) },
-    helper: { id: helper.id, name: helper.name, locality: helper.locality, phone: showContact ? helper.phone : null, trust_score: helper.trust_score, rating: ratingOf(helper.id) },
+    helper: { id: helper.id, name: helper.name, locality: helper.locality, phone: showContact ? helper.phone : null, trust_score: helper.trust_score, rating: ratingOf(helper.id), upi_id: showContact && role === 'customer' ? helper.upi_id : null },
     counts: c, next_visit: next || null, actions: actionsFor(b, user, c),
   };
 }
@@ -349,6 +350,60 @@ router.post('/visits/:id/confirm', authRequired, (req, res) => {
   res.json({ visit: db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id), statement: svc.statement(b.id, monthOf(v.date)) });
 });
 
+// ---------------- Live visit status (helper, same day) ------------------------------------------------------------------
+const LIVE = {
+  on_the_way: { title: 'is on the way', rank: 1 },
+  arrived: { title: 'has arrived', rank: 2 },
+  working: { title: 'has started work', rank: 3 },
+  done: { title: 'has finished the work', rank: 4 },
+};
+router.post('/visits/:id/live', authRequired, roleRequired('helper'), (req, res) => {
+  const v = loadVisit(req.params.id, req.user);
+  const b = loadBooking(v.booking_id);
+  const state = req.body?.state;
+  need(LIVE[state], 'state must be on_the_way, arrived, working or done');
+  need(['ACCEPTED', 'ACTIVE'].includes(b.status), 'This booking is not running', 409);
+  need(v.status === 'scheduled' || v.status === 'present', 'This visit is not open', 409);
+  need(v.date === todayStr(), 'You can share live status only on the day of the visit', 409);
+  need(!v.live || LIVE[state].rank > LIVE[v.live].rank, 'That step is already done', 409);
+  db.prepare("UPDATE visits SET live = ?, live_at = datetime('now') WHERE id = ?").run(state, v.id);
+  notify(v.customer_id, {
+    type: 'live', title: `${req.user.name.split(' ')[0]} ${LIVE[state].title}`,
+    body: `${b.service} visit at ${fmtMin(v.start_min)}.`, link: `/bookings/${b.id}`,
+  });
+  refresh([v.customer_id, v.helper_id]);
+  res.json({ visit: db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id) });
+});
+
+// ---------------- Share a booking with family (read-only public link) -----------------------------------------------------------
+router.post('/bookings/:id/share', authRequired, roleRequired('customer'), (req, res) => {
+  const b = loadForUser(req.params.id, req.user);
+  need(['ACCEPTED', 'ACTIVE'].includes(b.status), 'You can share a booking once it is accepted', 409);
+  const token = b.share_token || crypto.randomBytes(12).toString('hex');
+  if (!b.share_token) db.prepare('UPDATE bookings SET share_token = ? WHERE id = ?').run(token, b.id);
+  res.json({ token });
+});
+router.delete('/bookings/:id/share', authRequired, roleRequired('customer'), (req, res) => {
+  const b = loadForUser(req.params.id, req.user);
+  db.prepare('UPDATE bookings SET share_token = NULL WHERE id = ?').run(b.id);
+  res.json({ ok: true });
+});
+router.get('/share/:token', (req, res) => {
+  const token = String(req.params.token || '');
+  need(/^[a-f0-9]{24}$/.test(token), 'This link is not valid', 404);
+  const b = db.prepare('SELECT * FROM bookings WHERE share_token = ?').get(token);
+  need(b && ['ACCEPTED', 'ACTIVE', 'COMPLETED'].includes(b.status), 'This link is not valid any more', 404);
+  const h = db.prepare('SELECT u.name, hp.trust_score, hp.rating_avg FROM users u JOIN helper_profiles hp ON hp.user_id = u.id WHERE u.id = ?').get(b.helper_id);
+  const c = db.prepare('SELECT name FROM users WHERE id = ?').get(b.customer_id);
+  const visits = db.prepare("SELECT date, start_min, end_min, status, live FROM visits WHERE booking_id = ? AND status != 'cancelled' AND date >= ? ORDER BY date, start_min LIMIT 5").all(b.id, addDays(todayStr(), -1));
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    service: b.service, locality: b.locality, status: b.status, customer_first: c.name.split(' ')[0],
+    helper: { name: h.name, trust_score: Math.round(h.trust_score), rating_avg: h.rating_avg },
+    today: todayStr(), visits,
+  });
+});
+
 // ---------------- Payments (recorded, no gateway) -----------------------------------------------------------------------
 router.post('/bookings/:id/payments', authRequired, roleRequired('customer'), (req, res) => {
   const b = loadForUser(req.params.id, req.user);
@@ -390,6 +445,7 @@ router.post('/payments/:id/confirm', authRequired, roleRequired('helper'), (req,
   res.json({ payment: db.prepare('SELECT * FROM payments WHERE id = ?').get(p.id), statement: svc.statement(b.id, p.period) });
 });
 
+const REVIEW_TAGS = ['On time', 'Clean work', 'Polite', 'Trustworthy', 'Hard working', 'Flexible', 'Respectful', 'Pays on time', 'Clear instructions', 'Friendly'];
 // ---------------- Reviews ------------------------------------------------------------------------------------------------
 router.post('/bookings/:id/review', authRequired, (req, res) => {
   const b = loadForUser(req.params.id, req.user);
@@ -398,8 +454,9 @@ router.post('/bookings/:id/review', authRequired, (req, res) => {
   const rating = Number(req.body?.rating);
   need(Number.isInteger(rating) && rating >= 1 && rating <= 5, 'Rating must be 1 to 5');
   const reviewee = roleIn(b, req.user) === 'customer' ? b.helper_id : b.customer_id;
-  db.prepare('INSERT INTO reviews (booking_id, reviewer_id, reviewee_id, rating, comment) VALUES (?,?,?,?,?)')
-    .run(b.id, req.user.id, reviewee, rating, String(req.body?.comment || '').slice(0, 400));
+  const tags = (Array.isArray(req.body?.tags) ? req.body.tags : []).filter((t, i, a) => REVIEW_TAGS.includes(t) && a.indexOf(t) === i).slice(0, 4);
+  db.prepare('INSERT INTO reviews (booking_id, reviewer_id, reviewee_id, rating, comment, tags) VALUES (?,?,?,?,?,?)')
+    .run(b.id, req.user.id, reviewee, rating, String(req.body?.comment || '').slice(0, 400), JSON.stringify(tags));
   if (reviewee === b.helper_id) recomputeTrust(b.helper_id);
   notify(reviewee, { type: 'review', title: `New ${rating}-star review`, body: `${req.user.name} reviewed the ${b.service} booking.`, link: `/bookings/${b.id}` });
   refresh([b.customer_id, b.helper_id]);
@@ -407,6 +464,38 @@ router.post('/bookings/:id/review', authRequired, (req, res) => {
 });
 
 // ---------------- Schedule & ledger (dashboards) ---------------------------------------------------------------------------------
+// ---------------- In-app chat (only after the helper accepts) ----------------------------------------------------
+const lastChatPing = new Map();
+function chatBooking(req) {
+  const b = loadForUser(req.params.id, req.user);
+  return b;
+}
+router.get('/bookings/:id/messages', authRequired, (req, res) => {
+  const b = chatBooking(req);
+  const after = Number(req.query.after) || 0;
+  const rows = db.prepare('SELECT id, sender_id, body, created_at FROM messages WHERE booking_id = ? AND id > ? ORDER BY id LIMIT 200').all(b.id, after);
+  const open = CONTACT_VISIBLE.has(b.status) && b.status !== 'COMPLETED' ;
+  res.json({ messages: rows, can_send: open });
+});
+router.post('/bookings/:id/messages', authRequired, (req, res) => {
+  const b = chatBooking(req);
+  need(b.status === 'ACCEPTED' || b.status === 'ACTIVE', 'Chat is available while a booking is accepted or active');
+  const body = String((req.body || {}).body || '').trim();
+  need(body.length >= 1 && body.length <= 500, 'Message must be 1 to 500 characters');
+  const other = req.user.id === b.customer_id ? b.helper_id : b.customer_id;
+  need(!db.prepare('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)').get(req.user.id, other, other, req.user.id), 'You cannot message this user');
+  const recent = db.prepare("SELECT COUNT(*) AS n FROM messages WHERE sender_id = ? AND created_at > datetime('now','-1 minute')").get(req.user.id).n;
+  need(recent < 20, 'You are sending messages too fast. Please wait a moment.', 429);
+  const r = db.prepare('INSERT INTO messages (booking_id, sender_id, body) VALUES (?, ?, ?)').run(b.id, req.user.id, body);
+  const key = `${b.id}:${req.user.id}`;
+  if (Date.now() - (lastChatPing.get(key) || 0) > 120000) {
+    lastChatPing.set(key, Date.now());
+    notify(other, { type: 'message', title: `New message from ${req.user.name}`, body: body.slice(0, 80), link: `/bookings/${b.id}` });
+  }
+  refresh([b.customer_id, b.helper_id]);
+  res.status(201).json({ message: db.prepare('SELECT id, sender_id, body, created_at FROM messages WHERE id = ?').get(r.lastInsertRowid) });
+});
+
 router.get('/schedule', authRequired, (req, res) => {
   const from = req.query.from && isValidDate(req.query.from) ? req.query.from : todayStr();
   const to = req.query.to && isValidDate(req.query.to) ? req.query.to : addDays(from, 6);
@@ -439,6 +528,22 @@ router.get('/ledger', authRequired, (req, res) => {
     totals.earned += st.earned; totals.advances += st.advances; totals.paid += st.salaryPaid; totals.due += st.due;
   }
   res.json({ period, items, totals });
+});
+
+router.get('/earnings', authRequired, (req, res) => {
+  const n = Math.min(12, Math.max(2, Number(req.query.months) || 6));
+  const col = req.user.role === 'customer' ? 'customer_id' : 'helper_id';
+  const rows = db.prepare(`SELECT id FROM bookings WHERE ${col} = ? AND status IN ('ACCEPTED','ACTIVE','COMPLETED','CANCELLED')`).all(req.user.id);
+  const [y, m] = svc.currentPeriod().split('-').map(Number);
+  const months = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    const period = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    let amount = 0;
+    for (const r of rows) amount += svc.statement(r.id, period).earned || 0;
+    months.push({ period, amount });
+  }
+  res.json({ months });
 });
 
 module.exports = { router };

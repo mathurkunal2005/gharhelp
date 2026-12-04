@@ -10,7 +10,7 @@ export default function MyProfile() {
   const p = me.profile;
   const [f, setF] = useState({
     bio: p.bio || '', rate_per_visit: p.rate_per_visit || '', experience_years: p.experience_years || 0,
-    locality: user.locality || '', areas: p.areas, services: me.services,
+    locality: user.locality || '', upi_id: p.upi_id || '', areas: p.areas, services: me.services,
   });
   const [avail, setAvail] = useState(() => {
     const m = {};
@@ -33,7 +33,7 @@ export default function MyProfile() {
     try {
       await api.put('/helper/profile', {
         bio: f.bio, rate_per_visit: Number(f.rate_per_visit), experience_years: Number(f.experience_years),
-        locality: f.locality, areas: f.areas, services: f.services, availability,
+        locality: f.locality, upi_id: f.upi_id.trim(), areas: f.areas, services: f.services, availability,
       });
       await reloadMe();
       toast('Profile saved', 'success');
@@ -62,6 +62,7 @@ export default function MyProfile() {
         <Field label="Short description" hint={`${f.bio.length}/500`}><textarea className="input" rows={3} maxLength={500} value={f.bio} onChange={(e) => set('bio', e.target.value)} placeholder="Your experience, what you are good at, languages you speak" /></Field>
         <div className="grid3">
           <Field label="Rate per visit (₹)"><input className="input" type="number" min="10" max="20000" value={f.rate_per_visit} onChange={(e) => set('rate_per_visit', e.target.value)} required /></Field>
+          <Field label="UPI ID (optional)" hint="Customers see it only after you accept their booking"><input className="input" maxLength={70} value={f.upi_id} onChange={(e) => set('upi_id', e.target.value)} placeholder="name@bank" /></Field>
           <Field label="Years of experience"><input className="input" type="number" min="0" max="60" value={f.experience_years} onChange={(e) => set('experience_years', e.target.value)} /></Field>
           <Field label="Your home locality"><select className="input" value={f.locality} onChange={(e) => set('locality', e.target.value)}>
             <option value="">Select...</option>{Object.keys(meta.localities).map((l) => <option key={l}>{l}</option>)}</select></Field>

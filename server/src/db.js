@@ -193,4 +193,23 @@ const cols = db.prepare('PRAGMA table_info(helper_profiles)').all().map((c) => c
 if (!cols.includes('rating_avg')) db.exec('ALTER TABLE helper_profiles ADD COLUMN rating_avg REAL');
 if (!cols.includes('rating_count')) db.exec('ALTER TABLE helper_profiles ADD COLUMN rating_count INTEGER NOT NULL DEFAULT 0');
 
+function addCol(table, col, def) {
+  const have = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!have.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+}
+addCol('visits', 'live', 'TEXT');
+addCol('visits', 'live_at', 'TEXT');
+addCol('bookings', 'share_token', 'TEXT');
+addCol('reviews', 'tags', "TEXT NOT NULL DEFAULT '[]'");
+db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_share ON bookings(share_token)');
+addCol('helper_profiles', 'upi_id', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_messages_booking ON messages(booking_id, id);`);
+
 module.exports = db;

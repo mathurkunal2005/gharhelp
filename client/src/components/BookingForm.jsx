@@ -2,23 +2,26 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../context';
+import { useT } from '../i18n';
 import { Modal, Field, Chip } from './ui';
 import { DAYS, addDays, today, toInputTime, fromInputTime, money, fmtMin, DAYS_LONG } from '../lib';
 
 const DURATIONS = [30, 45, 60, 90, 120, 180, 240, 360, 480];
 
-export default function BookingForm({ helper, onClose }) {
+export default function BookingForm({ helper, onClose, initial }) {
   const { user, meta, toast } = useApp();
+  const { t } = useT();
   const nav = useNavigate();
   const tomorrow = addDays(today(), 1);
   const [f, setF] = useState({
     service: helper.services[0], type: 'one_time', start_date: tomorrow, end_date: addDays(tomorrow, 29),
     dows: [1, 2, 3, 4, 5, 6], time: '09:00', duration_min: 60,
-    address: user.address || '', locality: user.locality || '', notes: '',
+    address: user.address || '', locality: user.locality || '', notes: '', ...(initial || {}),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  const weekly = () => setF((s) => ({ ...s, type: 'recurring', dows: [new Date(s.start_date + 'T00:00:00').getDay()], end_date: addDays(s.start_date, 28) }));
 
   const visits = useMemo(() => {
     if (f.type === 'one_time') return 1;
@@ -69,6 +72,7 @@ export default function BookingForm({ helper, onClose }) {
             </div>
           </Field>
         </div>
+        {f.type === 'one_time' && <div><button type="button" className="chip" onClick={weekly}>↻ {t('Repeat weekly for a month')}</button></div>}
         <div className="grid2">
           <Field label={f.type === 'recurring' ? 'Start date' : 'Date'}>
             <input className="input" type="date" min={today()} value={f.start_date} onChange={(e) => set('start_date', e.target.value)} required />
