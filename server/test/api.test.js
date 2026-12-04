@@ -461,7 +461,8 @@ test('live visit status, share link, review tags and earnings', async () => {
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const id = r.body.booking.id;
   await api('POST', `/api/bookings/${id}/accept`, {}, h.token);
-  db.prepare('UPDATE visits SET date = ? WHERE booking_id = ?').run(todayStr(), id);
+  // start at 00:00 so the visit counts as started whatever time of day the test runs
+  db.prepare('UPDATE visits SET date = ?, start_min = 0, end_min = 60 WHERE booking_id = ?').run(todayStr(), id);
   const vid = db.prepare('SELECT id FROM visits WHERE booking_id = ?').get(id).id;
 
   // live status: helper only, forward steps only, valid state only

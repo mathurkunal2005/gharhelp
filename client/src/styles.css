@@ -253,3 +253,53 @@ a.card { color: inherit; display: block; } a.card:hover { text-decoration: none;
 .arrive-form { display: flex; gap: 8px; flex-wrap: wrap; } .arrive-form .input { flex: 1; min-width: 180px; }
 .tag .x { border: 0; background: none; cursor: pointer; font-size: 15px; line-height: 1; margin-left: 4px; color: inherit; padding: 0; }
 .tag-amber { background: var(--amber); color: var(--amber-d); }
+
+/* ---- responsive round 4: phones (320+), foldables, tablets, laptops, large and short screens ---- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.app { min-height: 100vh; min-height: 100dvh; }
+img, svg, video { max-width: 100%; }
+.topbar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+@media (max-width: 860px) {
+  .topbar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .container { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+}
+/* small phones */
+@media (max-width: 400px) {
+  .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .brand { font-size: 18px; gap: 7px; } .logo { width: 28px; height: 28px; }
+  .top-btn { padding: 8px 7px; } .top-actions { gap: 0; } .lang-toggle { margin-right: 2px; } .lang-toggle span { padding: 3px 7px; }
+  .container { padding-left: 12px; padding-right: 12px; } .hero { margin-left: -12px; margin-right: -12px; padding: 18px 14px 22px; }
+  .hero h1 { font-size: 25px; } h1 { font-size: 23px; } .auth-hero h1 { font-size: 30px; }
+  .card { padding: 14px; } .modal-body { padding: 14px; } .modal-head { padding: 12px 14px; }
+  .tabbar a { font-size: 10px; }
+}
+@media (max-width: 340px) { .brand span:not(.logo) { display: none; } .top-btn { padding: 8px 5px; } }
+/* big phones and small tablets: two columns instead of one */
+@media (min-width: 560px) and (max-width: 860px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+  .grid2 { grid-template-columns: 1fr 1fr; } .grid3, .grid4 { grid-template-columns: 1fr 1fr; }
+  .container { max-width: 760px; }
+}
+/* laptops and desktops */
+@media (min-width: 1400px) { .container { max-width: 1240px; } }
+@media (min-width: 1800px) { .container { max-width: 1440px; } body { font-size: 16px; } .cards { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); } }
+/* touch devices: comfortable tap targets, no zoom-on-focus on iOS */
+@media (pointer: coarse) {
+  .btn, .top-btn, .seg button, .chip, .cat, select, input:not([type=checkbox]):not([type=radio]), textarea { min-height: 44px; }
+  .btn-sm { min-height: 40px; } .lang-toggle { min-height: 36px; align-items: center; }
+  input, select, textarea { font-size: 16px; }
+  .tabbar a { min-height: 48px; justify-content: center; }
+  .linklike, a.small { padding: 6px 2px; }
+}
+/* landscape phones and other short screens */
+@media (max-height: 480px) and (orientation: landscape) {
+  .topbar { position: static; } .tabbar a span:last-child { display: none; } .tabbar { padding-top: 2px; padding-bottom: calc(2px + env(safe-area-inset-bottom)); }
+  .modal-back { padding: 8px 12px; } .map-box { height: 260px; } .hero { padding-top: 12px; padding-bottom: 14px; }
+  .auth-hero { padding-top: 14px; }
+}
+@media (max-width: 860px) { .map-box { height: min(420px, 60vh); } .chat-log { max-height: 40vh; } }
+.modal { max-height: calc(100vh - 10vh); max-height: calc(100dvh - 10vh); overflow-y: auto; }
+/* long words and numbers never push the page wider than the screen */
+.card, .helper-card, .modal, td, th { overflow-wrap: anywhere; }
+table { max-width: 100%; }
