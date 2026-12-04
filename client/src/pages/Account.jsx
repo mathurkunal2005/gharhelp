@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useApp, useLoad } from '../context';
 import { Field } from '../components/ui';
+import PushToggle from '../components/PushToggle';
 
 export default function Account() {
   const { user, meta, toast, reloadMe } = useApp();
@@ -45,6 +46,8 @@ export default function Account() {
         {error && <div className="alert alert-red">{error}</div>}
         <div><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button></div>
       </form>
+
+      <PushToggle />
 
       <div className="card stack">
         <h3>Blocked people</h3>

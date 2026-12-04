@@ -32,6 +32,7 @@ function createApp() {
   app.use('/api', require('./routes/helpers').router);
   app.use('/api', require('./routes/bookings').router);
   app.use('/api', require('./routes/social').router);
+  app.use('/api', require('./routes/push').router);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 
   // Serve the built React app (npm run build in /client) as a single-page app.

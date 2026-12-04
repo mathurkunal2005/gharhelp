@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const db = require('../db');
-const { HttpError, need, LOCALITIES, SERVICES, haversineKm, dowOf, isValidDate } = require('../util');
+const { HttpError, need, LOCALITIES, SERVICES, haversineKm, dowOf, isValidDate, todayStr } = require('../util');
 const { authRequired, roleRequired } = require('./auth');
 const { components, recomputeTrust } = require('../trust');
 const { notify } = require('../notify');
@@ -165,6 +165,7 @@ router.get('/helpers/:id', authRequired, (req, res) => {
       trust_score: hp.trust_score, suspended: !!hp.suspended,
       services: db.prepare('SELECT service FROM helper_services WHERE helper_id = ?').all(id).map((r) => r.service),
       availability: db.prepare('SELECT dow, start_min, end_min FROM availability WHERE helper_id = ? ORDER BY dow, start_min').all(id),
+      days_off: db.prepare('SELECT date FROM helper_leaves WHERE helper_id = ? AND date >= ? ORDER BY date LIMIT 60').all(id, todayStr()).map((r) => r.date),
     },
     rating: { avg: c.ratingAvg === null ? null : Math.round(c.ratingAvg * 10) / 10, count: c.ratingCount },
     trust: {
@@ -179,6 +180,20 @@ router.get('/helpers/:id', authRequired, (req, res) => {
     favorite: !!db.prepare('SELECT 1 FROM favorites WHERE customer_id = ? AND helper_id = ?').get(req.user.id, id),
     blocked: !!blocked,
   });
+});
+
+// ---------------- Days off ---------------------------------------------------------------------------------
+router.get('/helper/leaves', authRequired, roleRequired('helper'), (req, res) => {
+  res.json({ dates: db.prepare('SELECT date FROM helper_leaves WHERE helper_id = ? AND date >= ? ORDER BY date').all(req.user.id, todayStr()).map((r) => r.date) });
+});
+router.put('/helper/leaves', authRequired, roleRequired('helper'), (req, res) => {
+  const dates = (req.body || {}).dates;
+  need(Array.isArray(dates) && dates.length <= 120 && dates.every((d) => isValidDate(d) && d >= todayStr()), 'Choose valid future dates');
+  db.transaction(() => {
+    db.prepare('DELETE FROM helper_leaves WHERE helper_id = ? AND date >= ?').run(req.user.id, todayStr());
+    for (const d of new Set(dates)) db.prepare('INSERT INTO helper_leaves (helper_id, date) VALUES (?, ?)').run(req.user.id, d);
+  })();
+  res.json({ dates: [...new Set(dates)].sort() });
 });
 
 // ---------------- Helper's own profile management -------------------------------------------------------------

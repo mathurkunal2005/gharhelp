@@ -1,5 +1,6 @@
 // In-app notifications + live socket push + demo SMS/email outbox.
 const db = require('./db');
+const push = require('./push');
 
 let io = null;
 let mailer = null;
@@ -39,6 +40,7 @@ function notify(userId, { type, title, body = '', link = '' }) {
     userId, type, title, body, link
   );
   if (io) io.to(`user:${userId}`).emit('notification', { type, title, body, link });
+  try { push.send(userId, { title, body, link }); } catch { /* push is best effort */ }
 
   const u = db.prepare('SELECT phone, email FROM users WHERE id = ?').get(userId);
   if (!u) return;

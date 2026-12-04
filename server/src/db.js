@@ -203,6 +203,26 @@ addCol('bookings', 'share_token', 'TEXT');
 addCol('reviews', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_share ON bookings(share_token)');
 addCol('helper_profiles', 'upi_id', 'TEXT');
+addCol('visits', 'arrival_code', 'TEXT');
+addCol('visits', 'arrival_tries', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS helper_leaves (
+  helper_id INTEGER NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  PRIMARY KEY (helper_id, date)
+);
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS due_reminders (
+  booking_id INTEGER NOT NULL,
+  period TEXT NOT NULL,
+  day TEXT NOT NULL,
+  PRIMARY KEY (booking_id, period, day)
+);`);
 db.exec(`CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   booking_id INTEGER NOT NULL REFERENCES bookings(id),

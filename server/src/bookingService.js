@@ -42,7 +42,9 @@ function assertNotInPast(slots) {
 function assertWithinAvailability(helperId, slots) {
   const rows = db.prepare('SELECT dow, start_min, end_min FROM availability WHERE helper_id = ?').all(helperId);
   need(rows.length > 0, 'This helper has not set availability yet', 422);
+  const off = new Set(db.prepare('SELECT date FROM helper_leaves WHERE helper_id = ?').all(helperId).map((r) => r.date));
   for (const s of slots) {
+    if (off.has(s.date)) throw new HttpError(422, `Helper has marked ${s.date} as a day off`);
     const d = dowOf(s.date);
     const ok = rows.some((r) => r.dow === d && r.start_min <= s.start_min && r.end_min >= s.end_min);
     if (!ok) {

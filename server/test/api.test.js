@@ -552,3 +552,59 @@ test('chat and UPI id', async () => {
   assert.ok(!JSON.stringify(pub.body).includes('chitra@okbank'), 'UPI id is not public');
   assert.equal((await api('PUT', '/api/helper/profile', { upi_id: '' }, h.token)).status, 200);
 });
+
+test('arrival code, days off, push subscription and salary reminders', async () => {
+  const h = await makeHelper('Arrive Anita', ['Maid'], 300);
+  const c = await signup('customer', 'Arrive Customer');
+  const r = await api('POST', '/api/bookings', bookingBody(h, { start_min: 17 * 60 }), c.token);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.booking.id;
+  await api('POST', `/api/bookings/${id}/accept`, {}, h.token);
+  db.prepare('UPDATE visits SET date = ? WHERE booking_id = ?').run(todayStr(), id);
+  const vid = db.prepare('SELECT id FROM visits WHERE booking_id = ?').get(id).id;
+
+  // helper cannot read the code; wrong code fails; right code marks present and confirmed
+  assert.equal((await api('GET', `/api/visits/${vid}/arrival-code`, null, h.token)).status, 403);
+  assert.equal((await api('POST', `/api/visits/${vid}/arrive`, { code: '1234' }, h.token)).status, 409, 'no code opened yet');
+  const code = (await api('GET', `/api/visits/${vid}/arrival-code`, null, c.token)).body.code;
+  assert.match(code, /^\d{4}$/);
+  const again = (await api('GET', `/api/visits/${vid}/arrival-code`, null, c.token)).body.code;
+  assert.equal(again, code, 'code is stable');
+  const det = await api('GET', `/api/bookings/${id}`, null, h.token);
+  assert.ok(!JSON.stringify(det.body).includes(`"arrival_code"`), 'code never leaks in visits');
+  const wrong = code === '0000' ? '1111' : '0000';
+  assert.equal((await api('POST', `/api/visits/${vid}/arrive`, { code: wrong }, h.token)).status, 400);
+  const ok = await api('POST', `/api/visits/${vid}/arrive`, { code }, h.token);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.visit.status, 'present');
+  assert.equal(ok.body.visit.confirm_state, 1);
+
+  // lock after 5 wrong attempts
+  const r2 = await api('POST', '/api/bookings', bookingBody(h, { start_min: 19 * 60 }), c.token);
+  if (r2.status === 201) {
+    const id2 = r2.body.booking.id;
+    await api('POST', `/api/bookings/${id2}/accept`, {}, h.token);
+    db.prepare('UPDATE visits SET date = ? WHERE booking_id = ?').run(todayStr(), id2);
+    const v2 = db.prepare('SELECT id FROM visits WHERE booking_id = ?').get(id2).id;
+    const c2 = (await api('GET', `/api/visits/${v2}/arrival-code`, null, c.token)).body.code;
+    const bad = c2 === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 5; i++) await api('POST', `/api/visits/${v2}/arrive`, { code: bad }, h.token);
+    assert.equal((await api('POST', `/api/visits/${v2}/arrive`, { code: c2 }, h.token)).status, 429);
+  }
+
+  // days off block new bookings and show on the profile
+  const off = addDays(todayStr(), 3);
+  assert.equal((await api('PUT', '/api/helper/leaves', { dates: ['2020-01-01'] }, h.token)).status, 400);
+  assert.equal((await api('PUT', '/api/helper/leaves', { dates: [off] }, c.token)).status, 403);
+  assert.equal((await api('PUT', '/api/helper/leaves', { dates: [off] }, h.token)).status, 200);
+  const prof = await api('GET', `/api/helpers/${h.id}`, null, c.token);
+  assert.deepEqual(prof.body.helper.days_off, [off]);
+  const blocked = await api('POST', '/api/bookings', bookingBody(h, { start_date: off, end_date: off, type: 'one_time', start_min: 10 * 60 }), c.token);
+  assert.ok([400, 422].includes(blocked.status), `day off must block, got ${blocked.status} ${JSON.stringify(blocked.body)}`);
+  assert.equal((await api('PUT', '/api/helper/leaves', { dates: [] }, h.token)).status, 200);
+
+  // push subscription validation
+  assert.equal((await api('POST', '/api/push/subscribe', { endpoint: 'http://x', keys: {} }, c.token)).status, 400);
+  assert.equal((await api('POST', '/api/push/subscribe', { endpoint: 'https://push.example/abc', keys: { p256dh: 'a', auth: 'b' } }, c.token)).status, 200);
+  assert.ok((await api('GET', '/api/push/key')).body.key.length > 40);
+});

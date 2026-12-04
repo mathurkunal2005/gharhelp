@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../context';
 import { Field, Chip, TrustBadge } from '../components/ui';
+import DaysOff from '../components/DaysOff';
 import { DAYS_LONG, toInputTime, fromInputTime } from '../lib';
 
 export default function MyProfile() {
@@ -101,6 +102,8 @@ export default function MyProfile() {
           <button type="button" className="btn btn-sm" onClick={() => fileRef.current.click()}>{p.id_submitted ? 'Replace' : 'Upload'} ID</button>
         </div>
       </div>
+
+      <DaysOff />
 
       {error && <div className="alert alert-red">{error}</div>}
       <div><button className="btn btn-primary" disabled={busy}>{busy ? 'Saving...' : 'Save profile'}</button></div>

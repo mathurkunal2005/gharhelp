@@ -23,6 +23,32 @@ export function Stepper({ live }) {
   );
 }
 
+function ArrivalCode({ visit, role, run }) {
+  const { toast } = useApp();
+  const [code, setCode] = useState(null);
+  const [entry, setEntry] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (visit.status === 'present') return <div className="small muted">✓ Attendance recorded{visit.note === 'Arrival code verified' ? ' with the arrival code' : ''}.</div>;
+  if (role === 'customer') {
+    const reveal = async () => { try { setCode((await api.get(`/visits/${visit.id}/arrival-code`)).code); } catch (e) { toast(e.message, 'error'); } };
+    return code ? (
+      <div className="arrive-box"><div className="small muted">Tell the helper this code when they arrive</div><div className="arrive-code">{code}</div></div>
+    ) : <button className="btn btn-sm" onClick={reveal}>🔑 Show arrival code</button>;
+  }
+  const verify = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await run(() => api.post(`/visits/${visit.id}/arrive`, { code: entry }), 'Arrival confirmed'); setEntry(''); }
+    catch { /* run shows the error */ } finally { setBusy(false); }
+  };
+  return (
+    <form className="arrive-form" onSubmit={verify}>
+      <input className="input" inputMode="numeric" maxLength={4} placeholder="4-digit code from customer" value={entry} onChange={(e) => setEntry(e.target.value.replace(/\D/g, ''))} aria-label="Arrival code" />
+      <button className="btn btn-primary" disabled={busy || entry.length !== 4}>Verify arrival</button>
+    </form>
+  );
+}
+
 export function LiveCard({ visit, role, helperName, run }) {
   const { t } = useT();
   const next = NEXT[visit.live || 'null'];
@@ -42,6 +68,7 @@ export function LiveCard({ visit, role, helperName, run }) {
         )}
       </div>
       <Stepper live={visit.live} />
+      <ArrivalCode visit={visit} role={role} run={run} />
     </div>
   );
 }

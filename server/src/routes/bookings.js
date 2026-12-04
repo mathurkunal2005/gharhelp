@@ -77,6 +77,12 @@ function actionsFor(b, user, c) {
   return a;
 }
 
+function pubVisit(v) {
+  if (!v) return v;
+  const { arrival_code, arrival_tries, ...rest } = v;
+  return { ...rest, has_code: !!arrival_code };
+}
+
 function decorate(b, user) {
   const c = counts(b.id);
   const role = roleIn(b, user);
@@ -123,7 +129,7 @@ router.get('/bookings', authRequired, (req, res) => {
 
 router.get('/bookings/:id', authRequired, (req, res) => {
   const b = loadForUser(req.params.id, req.user);
-  const visits = db.prepare('SELECT * FROM visits WHERE booking_id = ? ORDER BY date, start_min').all(b.id);
+  const visits = db.prepare('SELECT * FROM visits WHERE booking_id = ? ORDER BY date, start_min').all(b.id).map(pubVisit);
   const payments = db.prepare('SELECT * FROM payments WHERE booking_id = ? ORDER BY id DESC').all(b.id);
   const reviews = db
     .prepare('SELECT r.*, u.name AS reviewer_name FROM reviews r JOIN users u ON u.id = r.reviewer_id WHERE booking_id = ?')
@@ -329,7 +335,7 @@ router.post('/visits/:id/mark', authRequired, (req, res) => {
   }
   recomputeTrust(v.helper_id);
   refresh([v.customer_id, v.helper_id]);
-  res.json({ visit: db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id), statement: svc.statement(b.id, monthOf(v.date)) });
+  res.json({ visit: pubVisit(db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id)), statement: svc.statement(b.id, monthOf(v.date)) });
 });
 
 router.post('/visits/:id/confirm', authRequired, (req, res) => {
@@ -347,7 +353,44 @@ router.post('/visits/:id/confirm', authRequired, (req, res) => {
   });
   recomputeTrust(v.helper_id);
   refresh([v.customer_id, v.helper_id]);
-  res.json({ visit: db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id), statement: svc.statement(b.id, monthOf(v.date)) });
+  res.json({ visit: pubVisit(db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id)), statement: svc.statement(b.id, monthOf(v.date)) });
+});
+
+// ---------------- Arrival code: customer shows a 4-digit code, helper types it, visit is marked present -----------------------
+function codeVisit(req) {
+  const v = loadVisit(req.params.id, req.user);
+  const b = loadBooking(v.booking_id);
+  need(['ACCEPTED', 'ACTIVE'].includes(b.status), 'This booking is not running', 409);
+  need(v.status === 'scheduled' || v.status === 'present', 'This visit is not open', 409);
+  need(v.date === todayStr(), 'The arrival code works only on the day of the visit', 409);
+  return { v, b };
+}
+router.get('/visits/:id/arrival-code', authRequired, roleRequired('customer'), (req, res) => {
+  const { v } = codeVisit(req);
+  need(v.customer_id === req.user.id, 'Visit not found', 404);
+  let code = v.arrival_code;
+  if (!code) {
+    code = String(crypto.randomInt(1000, 10000));
+    db.prepare('UPDATE visits SET arrival_code = ? WHERE id = ?').run(code, v.id);
+  }
+  res.json({ code, used: v.status === 'present' });
+});
+router.post('/visits/:id/arrive', authRequired, roleRequired('helper'), (req, res) => {
+  const { v, b } = codeVisit(req);
+  need(v.helper_id === req.user.id, 'Visit not found', 404);
+  need(v.status === 'scheduled', 'Attendance is already recorded for this visit', 409);
+  need(v.arrival_code, 'Ask the customer to open their arrival code first', 409);
+  need(v.arrival_tries < 5, 'Too many wrong codes. Ask the customer to mark attendance instead.', 429);
+  const given = String((req.body || {}).code || '').trim();
+  if (given !== v.arrival_code) {
+    db.prepare('UPDATE visits SET arrival_tries = arrival_tries + 1 WHERE id = ?').run(v.id);
+    need(false, 'That code is not correct');
+  }
+  db.prepare("UPDATE visits SET status = 'present', marked_by = 'helper', marked_at = datetime('now'), confirm_state = 1, note = 'Arrival code verified' WHERE id = ?").run(v.id);
+  notify(v.customer_id, { type: 'attendance', title: 'Arrival confirmed', body: `${req.user.name} entered your arrival code. The ${b.service} visit is marked present.`, link: `/bookings/${b.id}` });
+  recomputeTrust(v.helper_id);
+  refresh([v.customer_id, v.helper_id]);
+  res.json({ visit: pubVisit(db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id)), statement: svc.statement(b.id, monthOf(v.date)) });
 });
 
 // ---------------- Live visit status (helper, same day) ------------------------------------------------------------------
@@ -372,7 +415,7 @@ router.post('/visits/:id/live', authRequired, roleRequired('helper'), (req, res)
     body: `${b.service} visit at ${fmtMin(v.start_min)}.`, link: `/bookings/${b.id}`,
   });
   refresh([v.customer_id, v.helper_id]);
-  res.json({ visit: db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id) });
+  res.json({ visit: pubVisit(db.prepare('SELECT * FROM visits WHERE id = ?').get(v.id)) });
 });
 
 // ---------------- Share a booking with family (read-only public link) -----------------------------------------------------------
@@ -508,7 +551,7 @@ router.get('/schedule', authRequired, (req, res) => {
        WHERE ${col} = ? AND v.date BETWEEN ? AND ? AND v.status != 'cancelled' ORDER BY v.date, v.start_min`
     )
     .all(req.user.id, from, to);
-  res.json({ from, to, visits: rows });
+  res.json({ from, to, visits: rows.map(pubVisit) });
 });
 
 router.get('/ledger', authRequired, (req, res) => {

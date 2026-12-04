@@ -85,6 +85,7 @@ export default function HelperProfile() {
           <p>{h.bio || 'No description yet.'}</p>
           <div><div className="label">Services</div><div className="chips tight">{h.services.map((s) => <span key={s} className="tag">{s}</span>)}</div></div>
           <div><div className="label">Works in</div><div className="chips tight">{h.areas.length ? h.areas.map((a) => <span key={a} className="tag">{a}</span>) : <span className="muted small">{h.locality}</span>}</div></div>
+          {h.days_off?.length > 0 && <div><div className="label">Days off</div><div className="chips tight">{h.days_off.slice(0, 12).map((d) => <span key={d} className="tag tag-amber">{fmtDate(d)}</span>)}</div></div>}
           <div>
             <div className="label">Weekly availability</div>
             <table className="mini"><tbody>

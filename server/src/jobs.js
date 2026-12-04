@@ -4,6 +4,7 @@ const db = require('./db');
 const { todayStr, addDays } = require('./util');
 const { notify, refresh } = require('./notify');
 const { recomputeTrust } = require('./trust');
+const svc = require('./bookingService');
 
 function runJobs() {
   const changed = { expired: 0, activated: 0, completed: 0, reminded: 0 };
@@ -55,6 +56,23 @@ function runJobs() {
     }
     db.prepare('UPDATE visits SET reminded = 1 WHERE id = ?').run(v.id);
     changed.reminded++;
+  }
+
+  // 5. Salary-due reminders on the 1st and 5th for last month's unpaid balance.
+  changed.dueReminded = 0;
+  const dom = today.slice(8);
+  if (dom === '01' || dom === '05') {
+    const prev = addDays(today.slice(0, 8) + '01', -1).slice(0, 7);
+    const bs = db.prepare("SELECT * FROM bookings WHERE status IN ('ACTIVE','COMPLETED') AND start_date <= ?").all(prev + '-31');
+    for (const b of bs) {
+      const st = svc.statement(b.id, prev);
+      if (st.due <= 0) continue;
+      const r = db.prepare('INSERT OR IGNORE INTO due_reminders (booking_id, period, day) VALUES (?,?,?)').run(b.id, prev, today);
+      if (!r.changes) continue;
+      notify(b.customer_id, { type: 'salary_due', title: `Payment due for ${prev}`, body: `Rs ${st.due} is still due for your ${b.service} helper. Record it once paid.`, link: `/bookings/${b.id}` });
+      notify(b.helper_id, { type: 'salary_due', title: `Payment pending for ${prev}`, body: `Rs ${st.due} is due from the customer for ${b.service}.`, link: `/bookings/${b.id}` });
+      changed.dueReminded++;
+    }
   }
   return changed;
 }

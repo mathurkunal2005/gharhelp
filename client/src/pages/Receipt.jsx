@@ -18,7 +18,7 @@ export default function Receipt() {
   const ps = payments.filter((p) => p.period === period && p.status !== 'disputed');
   return (
     <div className="stack-lg">
-      <div className="row between no-print"><Link to={`/bookings/${id}`} className="small">← Back to booking</Link><button className="btn btn-primary" onClick={() => window.print()}>Print / Save as PDF</button></div>
+      <div className="row between no-print"><Link to={`/bookings/${id}`} className="small">← Back to booking</Link><div className="row gap"><a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`GharHelp receipt for ${fmtMonth(period)}\n${b.service}: ${b.helper.name}\nVisits counted: ${s.present} x ${money(s.rate)} = ${money(s.earned)}\nAdvances: ${money(s.advances)}, salary paid: ${money(s.salaryPaid)}\n${s.due < 0 ? 'Paid extra' : 'Balance due'}: ${money(Math.abs(s.due))}`)}`}>Share on WhatsApp</a><button className="btn btn-primary" onClick={() => window.print()}>Print / Save as PDF</button></div></div>
       <div className="card receipt stack">
         <div className="row between wrap"><div><h1 style={{ margin: 0 }}>GharHelp</h1><div className="muted small">Monthly receipt · {fmtMonth(period)}</div></div><div className="right small muted">Booking #{b.id}<br />Generated for {user.name}</div></div>
         <dl className="facts">
