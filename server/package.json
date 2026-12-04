@@ -1,0 +1,25 @@
+{
+  "name": "gharhelp-server",
+  "version": "1.0.0",
+  "description": "GharHelp - verified local household help booking platform (backend)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "seed": "node src/seed.js",
+    "test": "AUTH_RATE_LIMIT=100000 node --test test/api.test.js",
+    "loadtest": "AUTH_RATE_LIMIT=100000 node test/load.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "better-sqlite3": "^12.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.0",
+    "node-cron": "^4.0.0",
+    "nodemailer": "^10.6.3",
+    "socket.io": "^4.8.1"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "gharhelp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GharHelp - verified local household help booking platform (B.Tech CSE major project)",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client",
+    "seed": "npm run seed --prefix server",
+    "start": "npm start --prefix server",
+    "demo": "npm run setup && npm run seed && npm start",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client",
+    "test": "npm test --prefix server",
+    "loadtest": "npm run loadtest --prefix server"
+  }
+}

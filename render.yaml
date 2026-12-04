@@ -1,0 +1,18 @@
+# Render Blueprint: one web service runs the API, live updates and the built React app.
+services:
+  - type: web
+    name: gharhelp
+    runtime: node
+    plan: free
+    buildCommand: npm run setup
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_ON_EMPTY
+        value: "true"
